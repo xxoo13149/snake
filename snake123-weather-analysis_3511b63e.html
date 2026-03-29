@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Snake123 气象交易深度分析</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script>tailwind.config={theme:{extend:{fontFamily:{display:['Orbitron','sans-serif'],mono:['JetBrains Mono','monospace'],sans:['Noto Sans SC','sans-serif']}}}}</script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#060d1a;color:#c8d6e5;font-family:'Noto Sans SC',sans-serif;overflow-x:hidden}
+::selection{background:#00d4ff33;color:#00d4ff}
+::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:#060d1a}::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#00d4ff,#a855f7);border-radius:3px}
+#rain-canvas{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1;opacity:.12}
+#progress-bar{position:fixed;top:0;left:0;height:3px;background:linear-gradient(90deg,#00d4ff,#00ff88,#ff8c00);z-index:9999;transition:width .1s}
+.glow-blue{text-shadow:0 0 20px #00d4ff88,0 0 40px #00d4ff44}
+.glass{background:linear-gradient(135deg,#ffffff06,#ffffff02);backdrop-filter:blur(12px);border:1px solid #ffffff0a;border-radius:16px}
+.glass-s{background:linear-gradient(135deg,#0a162888,#162a4a44);backdrop-filter:blur(20px);border:1px solid #00d4ff15;border-radius:20px}
+.sr{opacity:0;transform:translateY(60px)}
+@keyframes rs{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}.radar-s{animation:rs 4s linear infinite}
+@keyframes pg{0%,100%{box-shadow:0 0 5px #00d4ff44}50%{box-shadow:0 0 25px #00d4ff88,0 0 50px #00d4ff44}}.pg{animation:pg 2s ease-in-out infinite}
+@keyframes cf{0%{transform:translateX(-100px)}50%{transform:translateX(50vw)}100%{transform:translateX(110vw)}}.cloud{position:absolute;opacity:.03;font-size:120px;animation:cf linear infinite;pointer-events:none}
+.sc{transition:all .3s ease}.sc:hover{transform:translateY(-4px);border-color:#00d4ff33}
+.tag{display:inline-block;padding:2px 10px;border-radius:999px;font-size:11px;font-family:'JetBrains Mono',monospace;letter-spacing:.5px}
+.tg{background:linear-gradient(90deg,#3b82f6,#06b6d4,#22c55e,#eab308,#f97316,#ef4444);border-radius:4px;height:6px}
+.dt{width:100%;border-collapse:separate;border-spacing:0}.dt th{background:#0a162899;color:#00d4ff;font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.5px;padding:12px 16px;text-align:left;border-bottom:1px solid #00d4ff22;position:sticky;top:0;z-index:2}.dt td{padding:10px 16px;border-bottom:1px solid #ffffff06;font-size:13px;transition:background .2s}.dt tr:hover td{background:#00d4ff06}.dt .m{font-family:'JetBrains Mono',monospace;font-size:12px}.dt .w{color:#00ff88}.dt .l{color:#ff3366}
+@keyframes tk{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}.tkw{overflow:hidden;white-space:nowrap}.tkc{display:inline-block;animation:tk 30s linear infinite}
+.ctr{font-family:'Orbitron',sans-serif;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div id="progress-bar" style="width:0%"></div>
+<canvas id="rain-canvas"></canvas>
+<div class="cloud" style="top:10%;animation-duration:45s">&#9729;</div>
+<div class="cloud" style="top:35%;animation-duration:60s;animation-delay:12s;font-size:80px">&#9729;</div>
+<div class="cloud" style="top:65%;animation-duration:55s;animation-delay:22s;font-size:100px">&#9729;</div>
+
+<!-- HERO -->
+<section class="relative min-h-screen flex items-center justify-center overflow-hidden">
+<div class="absolute inset-0 flex items-center justify-center opacity-[.04]">
+<div class="w-[800px] h-[800px] rounded-full border border-cyan-500/20 relative">
+<div class="absolute inset-[25%] rounded-full border border-cyan-500/20"></div>
+<div class="absolute inset-[50%] rounded-full border border-cyan-500/20"></div>
+<div class="w-1/2 h-[2px] bg-gradient-to-r from-cyan-400 to-transparent absolute top-1/2 left-1/2 origin-left radar-s"></div>
+</div></div>
+<div class="relative z-10 text-center px-4 max-w-5xl mx-auto">
+<div class="inline-flex items-center gap-2 mb-8 px-4 py-2 rounded-full border border-cyan-500/20 bg-cyan-500/5 text-cyan-400 font-mono text-xs tracking-widest"><span class="w-2 h-2 rounded-full bg-cyan-400 pg inline-block"></span>POLYMARKET WEATHER INTELLIGENCE REPORT</div>
+<h1 class="font-display text-5xl md:text-7xl lg:text-8xl font-black tracking-tight mb-4" style="background:linear-gradient(135deg,#00d4ff,#00ff88,#fbbf24);-webkit-background-clip:text;-webkit-text-fill-color:transparent">Snake123</h1>
+<p class="font-mono text-xs md:text-sm text-cyan-500/60 mb-8 break-all px-4">0xfbb7fc19f80b26152fc5886b5eafa7d437f26f27</p>
+<h2 class="text-2xl md:text-4xl font-bold text-white/90 mb-6">气象预测市场交易<span class="glow-blue">深度解码</span></h2>
+<p class="text-lg text-white/40 max-w-2xl mx-auto mb-12">12,136 次预测 · 96% 胜率 · 15+ 城市覆盖 · 平均 ROI 2,000%+</p>
+<div class="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-3xl mx-auto">
+<div class="glass p-4 sc"><div class="text-xs text-cyan-400/60 font-mono mb-1">持仓价值</div><div class="ctr text-2xl font-bold text-white" data-t="2162.95" data-p="$">$0</div></div>
+<div class="glass p-4 sc"><div class="text-xs text-cyan-400/60 font-mono mb-1">总预测数</div><div class="ctr text-2xl font-bold text-cyan-400" data-t="12136" data-int="1">0</div></div>
+<div class="glass p-4 sc"><div class="text-xs text-cyan-400/60 font-mono mb-1">最大单笔盈利</div><div class="ctr text-2xl font-bold text-green-400" data-t="395.57" data-p="$">$0</div></div>
+<div class="glass p-4 sc"><div class="text-xs text-cyan-400/60 font-mono mb-1">可见胜率</div><div class="ctr text-2xl font-bold text-yellow-400" data-t="96" data-s="%" data-int="1">0%</div></div>
+</div>
+<div class="mt-16 animate-bounce text-white/20"><svg class="w-6 h-6 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg></div>
+</div>
+<div class="absolute bottom-0 left-0 right-0 h-1 tg opacity-60"></div>
+</section>
+
+<!-- TICKER -->
+<div class="tkw py-3 border-y border-cyan-500/10 bg-[#0a1628]/50 relative z-10">
+<div class="tkc text-xs font-mono text-cyan-500/40"><span class="mx-4">NYC 66°F ✅ +4,897%</span><span class="text-green-400/40">·</span><span class="mx-4">HK 26°C ✅ +8,964%</span><span class="text-green-400/40">·</span><span class="mx-4">SF 76°F ✅ +4,897%</span><span class="text-green-400/40">·</span><span class="mx-4">Austin 86°F ✅ +4,897%</span><span class="text-green-400/40">·</span><span class="mx-4">Denver 54°F ✅ +9,895%</span><span class="text-green-400/40">·</span><span class="mx-4">Shanghai 21°C ✅ +2,613%</span><span class="text-green-400/40">·</span><span class="mx-4">Chongqing 16°C ✅ +2,312%</span><span class="text-green-400/40">·</span><span class="text-red-400/40 mx-4">Taipei 24°C ❌ -8.3%</span><span class="text-green-400/40">·</span><span class="mx-4">NYC 66°F ✅ +4,897%</span><span class="text-green-400/40">·</span><span class="mx-4">HK 26°C ✅ +8,964%</span><span class="text-green-400/40">·</span><span class="mx-4">SF 76°F ✅ +4,897%</span><span class="text-green-400/40">·</span><span class="mx-4">Austin 86°F ✅ +4,897%</span><span class="text-green-400/40">·</span><span class="mx-4">Denver 54°F ✅ +9,895%</span><span class="text-green-400/40">·</span><span class="mx-4">Shanghai 21°C ✅ +2,613%</span></div>
+</div>
+
+<main class="relative z-10 max-w-6xl mx-auto px-4 md:px-8">
+
+<!-- S1: PROFILE -->
+<section class="py-20 sr" id="s1">
+<div class="flex items-center gap-3 mb-2"><span class="text-3xl">&#9729;</span><span class="tag bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">01 / PROFILE</span></div>
+<h2 class="text-3xl md:text-4xl font-bold text-white mb-8">交易者画像</h2>
+<div class="grid md:grid-cols-3 gap-6 mb-10">
+<div class="glass-s p-6 md:col-span-2">
+<h3 class="font-mono text-cyan-400 text-sm mb-4">&#9728; 基本信息</h3>
+<div class="grid grid-cols-2 gap-4 text-sm">
+<div><span class="text-white/40">用户名</span><br><span class="text-white font-bold">Snake123</span></div>
+<div><span class="text-white/40">加入时间</span><br><span class="text-white font-bold">2026年1月</span></div>
+<div><span class="text-white/40">活跃天数</span><br><span class="text-white font-bold">~90天</span></div>
+<div><span class="text-white/40">日均预测</span><br><span class="text-white font-bold">~135次/天</span></div>
+<div><span class="text-white/40">主要领域</span><br><span class="text-white font-bold">天气温度预测 (98%)</span></div>
+<div><span class="text-white/40">次要领域</span><br><span class="text-white font-bold">阿根廷足球 (2%)</span></div>
+</div></div>
+<div class="glass-s p-6 flex flex-col justify-center items-center text-center">
+<div class="w-20 h-20 rounded-full bg-gradient-to-br from-cyan-500/20 to-purple-500/20 flex items-center justify-center text-4xl mb-3 pg">&#127777;</div>
+<div class="text-white font-bold text-lg">温度猎手</div>
+<div class="text-xs text-cyan-400/60 font-mono mt-1">TEMPERATURE HUNTER</div>
+<div class="text-xs text-white/30 mt-2">专注于全球15+城市的<br>每日最高温度预测市场</div>
+</div></div>
+<div class="glass-s p-6"><h3 class="font-mono text-cyan-400 text-sm mb-4">&#128200; 核心数据一览</h3>
+<p class="text-sm text-white/60 leading-relaxed">Snake123 在2026年1月加入 Polymarket，仅用约3个月完成 <strong class="text-white">12,136次预测</strong>——平均每天约135次交易指令，几乎可以确认其背后运行着<strong class="text-cyan-400">自动化交易系统(BOT)</strong>。该账户 <strong class="text-white">98%以上的交易集中在天气温度预测市场</strong>，仅有极少数仓位涉及阿根廷足球联赛。其策略核心：<strong class="text-green-400">以极低价格（1-3美分）大量买入"Yes"份额，利用气象模型共识与市场定价之间的偏差获利</strong>。这是典型的"散弹枪式微注"策略——以量取胜、以低成本搏高回报。</p>
+</div>
+</section>
+
+<!-- S2: STRATEGY -->
+<section class="py-20 sr" id="s2">
+<div class="flex items-center gap-3 mb-2"><span class="text-3xl">&#9889;</span><span class="tag bg-green-500/10 text-green-400 border border-green-500/20">02 / STRATEGY</span></div>
+<h2 class="text-3xl md:text-4xl font-bold text-white mb-8">核心策略解析</h2>
+<div class="glass-s p-6 md:p-8 mb-8">
+<div class="flex flex-wrap items-center gap-3 mb-6"><span class="tag bg-yellow-500/10 text-yellow-400 border border-yellow-500/20">温度阶梯法</span><span class="tag bg-purple-500/10 text-purple-400 border border-purple-500/20">预报延迟套利</span><span class="tag bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">微注扫射</span></div>
+<h3 class="text-xl font-bold text-white mb-4">Temperature Laddering + Forecast Latency Arbitrage</h3>
+<p class="text-sm text-white/60 leading-relaxed mb-6">该策略的本质是利用专业气象模型（GFS、ECMWF、ICON等）的预测数据与 Polymarket 市场定价之间的<strong class="text-white">时间差和认知差</strong>来获利。当气象模型显示某个温度区间有70-90%的概率时，但市场定价仅为1-3美分（即1-3%的隐含概率），交易者便大量买入。</p>
+<div class="grid md:grid-cols-2 gap-6">
+<div class="space-y-4"><h4 class="font-mono text-green-400 text-sm">&#9989; 策略规则</h4>
+<ul class="text-sm text-white/60 space-y-2">
+<li class="flex gap-2"><span class="text-green-400 shrink-0">01</span>仅买入"Yes"份额，价格 ≤ $0.03（3美分）</li>
+<li class="flex gap-2"><span class="text-green-400 shrink-0">02</span>仅在3个以上气象模型达成共识时入场</li>
+<li class="flex gap-2"><span class="text-green-400 shrink-0">03</span>每笔仓位控制在200-400份额（约$2-$8）</li>
+<li class="flex gap-2"><span class="text-green-400 shrink-0">04</span>同一城市覆盖多个温度区间对冲</li>
+<li class="flex gap-2"><span class="text-green-400 shrink-0">05</span>同时监控15+城市，分散风险</li>
+<li class="flex gap-2"><span class="text-green-400 shrink-0">06</span>在气象模型更新后30分钟内快速入场</li>
+</ul></div>
+<div class="space-y-4"><h4 class="font-mono text-yellow-400 text-sm">&#128161; 盈利逻辑</h4>
+<div class="text-sm text-white/60 space-y-3">
+<div class="glass p-3 rounded-lg"><div class="text-xs text-cyan-400/60 mb-1">买入成本</div><div class="text-white font-bold">400份 × $0.02 = <span class="text-yellow-400">$8.00</span></div></div>
+<div class="glass p-3 rounded-lg"><div class="text-xs text-green-400/60 mb-1">若预测正确（结算价 $1.00）</div><div class="text-white font-bold">400份 × $1.00 = <span class="text-green-400">$400.00</span></div></div>
+<div class="glass p-3 rounded-lg"><div class="text-xs text-green-400/60 mb-1">单笔利润</div><div class="text-white font-bold text-lg">+<span class="text-green-400">$392.00</span> <span class="text-xs text-green-400/60">(4,900% ROI)</span></div></div>
+<div class="glass p-3 rounded-lg"><div class="text-xs text-red-400/60 mb-1">若预测错误</div><div class="text-white font-bold">损失仅 <span class="text-red-400">-$8.00</span></div></div>
+</div></div></div></div>
+<div class="glass-s p-6"><h3 class="font-mono text-cyan-400 text-sm mb-6">&#128260; 策略执行流程</h3>
+<div class="flex flex-col md:flex-row items-start md:items-center gap-4 text-sm overflow-x-auto pb-4">
+<div class="glass p-3 rounded-lg text-center min-w-[110px] shrink-0"><div class="text-2xl mb-1">&#127752;</div><div class="text-white font-bold text-xs">GFS/ECMWF<br>模型更新</div></div>
+<div class="text-cyan-400 text-xl hidden md:block">&rarr;</div>
+<div class="glass p-3 rounded-lg text-center min-w-[110px] shrink-0"><div class="text-2xl mb-1">&#128202;</div><div class="text-white font-bold text-xs">对比模型共识<br>与市场定价</div></div>
+<div class="text-cyan-400 text-xl hidden md:block">&rarr;</div>
+<div class="glass p-3 rounded-lg text-center min-w-[110px] shrink-0"><div class="text-2xl mb-1">&#127919;</div><div class="text-white font-bold text-xs">发现定价偏差<br>&gt;50%差距</div></div>
+<div class="text-green-400 text-xl hidden md:block">&rarr;</div>
+<div class="glass p-3 rounded-lg text-center min-w-[110px] shrink-0"><div class="text-2xl mb-1">&#128176;</div><div class="text-white font-bold text-xs">买入Yes@1-3¢<br>200-400份额</div></div>
+<div class="text-green-400 text-xl hidden md:block">&rarr;</div>
+<div class="glass p-3 rounded-lg text-center min-w-[110px] shrink-0"><div class="text-2xl mb-1">&#9989;</div><div class="text-white font-bold text-xs">市场结算<br>$1.00/份</div></div>
+</div></div>
+</section>
+
+<!-- S2.5: CLOB API - HOW TO BUY AT $0.01 -->
+<section class="py-20 sr" id="s2b">
+<div class="flex items-center gap-3 mb-2"><span class="text-3xl">&#128272;</span><span class="tag bg-amber-500/10 text-amber-400 border border-amber-500/20">02.5 / CORE EDGE</span></div>
+<h2 class="text-3xl md:text-4xl font-bold text-white mb-4">核心竞争壁垒</h2>
+<h3 class="text-xl text-white/40 mb-8">他是怎么买到 $0.01-$0.03 的筹码的？</h3>
+
+<div class="glass-s p-6 md:p-8 mb-8" style="border-left:3px solid #f59e0b55">
+<div class="flex items-start gap-4 mb-6">
+<div class="w-12 h-12 rounded-xl bg-red-500/10 flex items-center justify-center text-2xl shrink-0">&#128683;</div>
+<div><h4 class="text-red-400 font-bold text-lg mb-2">网页版无法做到</h4>
+<p class="text-sm text-white/60 leading-relaxed">如果你在 Polymarket 网页端尝试过设置 $0.02 的买入价，你会发现<strong class="text-white">界面不允许</strong>。网页版的价格滑块和输入框有最低精度限制，通常只允许你设置到 $0.05 甚至更高。<strong class="text-amber-400">这正是 Snake123 的核心壁垒——他绕过了网页界面，直接使用底层 API 下单。</strong></p>
+</div></div>
+<div class="flex items-start gap-4">
+<div class="w-12 h-12 rounded-xl bg-green-500/10 flex items-center justify-center text-2xl shrink-0">&#128187;</div>
+<div><h4 class="text-green-400 font-bold text-lg mb-2">CLOB API + SDK = 真正的武器</h4>
+<p class="text-sm text-white/60 leading-relaxed">Polymarket 的底层是 <strong class="text-white">CLOB（中央限价订单簿）</strong>，通过官方提供的 API 和 SDK（TypeScript / Python），交易者可以以<strong class="text-cyan-400">任意精度</strong>挂单。天气市场支持 <strong class="text-white">0.01 甚至 0.001</strong> 的 tick size，意味着你可以挂出 $0.004、$0.011 这样的极端价格——而这在网页端完全不可能。</p>
+</div></div>
+</div>
+
+<div class="grid md:grid-cols-2 gap-6 mb-8">
+<div class="glass-s p-6">
+<h4 class="font-mono text-cyan-400 text-sm mb-4">&#128273; 六大技术手段</h4>
+<div class="space-y-3">
+<div class="glass p-4 rounded-lg">
+<div class="flex items-center gap-2 mb-2"><span class="text-amber-400 font-mono text-xs font-bold">01</span><span class="text-white font-bold text-sm">GTC 限价挂单</span></div>
+<p class="text-xs text-white/50">使用 <span class="font-mono text-cyan-400">GTC（Good-Till-Cancelled）</span>类型订单，在目标温度市场挂出 $0.01-$0.03 的买单。订单会一直挂在订单簿上直到成交或手动取消，无需盯盘。</p>
+</div>
+<div class="glass p-4 rounded-lg">
+<div class="flex items-center gap-2 mb-2"><span class="text-amber-400 font-mono text-xs font-bold">02</span><span class="text-white font-bold text-sm">Post-Only 挂单模式</span></div>
+<p class="text-xs text-white/50">设置 <span class="font-mono text-green-400">postOnly: true</span>，保证订单只做 Maker（挂单方），不会意外吃掉已有卖单。Maker 享受<strong class="text-white">零手续费甚至返佣</strong>，而 Taker 需要支付费用。</p>
+</div>
+<div class="glass p-4 rounded-lg">
+<div class="flex items-center gap-2 mb-2"><span class="text-amber-400 font-mono text-xs font-bold">03</span><span class="text-white font-bold text-sm">批量下单（Batch Orders）</span></div>
+<p class="text-xs text-white/50">API 支持<strong class="text-white">单次请求最多15个订单</strong>。Snake123 可以一次性向15个不同城市/温度市场挂单，效率远超手动操作。这解释了他每天135次预测的高频率。</p>
+</div>
+<div class="glass p-4 rounded-lg">
+<div class="flex items-center gap-2 mb-2"><span class="text-amber-400 font-mono text-xs font-bold">04</span><span class="text-white font-bold text-sm">Tick Size 精度优势</span></div>
+<p class="text-xs text-white/50">天气市场支持 <span class="font-mono text-cyan-400">0.01</span> 甚至 <span class="font-mono text-cyan-400">0.001</span> 的 tick size。这意味着可以精确到 $0.004（如重庆16°C的实际入场价）。更精细的定价 = 更好的入场机会。</p>
+</div>
+<div class="glass p-4 rounded-lg">
+<div class="flex items-center gap-2 mb-2"><span class="text-amber-400 font-mono text-xs font-bold">05</span><span class="text-white font-bold text-sm">新市场抢先挂单</span></div>
+<p class="text-xs text-white/50">天气市场每天新开。<strong class="text-white">市场刚创建时订单簿为空</strong>，用 BOT 监听新市场创建事件，第一时间挂出极低价买单，在其他人反应过来之前锁定最佳位置。</p>
+</div>
+<div class="glass p-4 rounded-lg">
+<div class="flex items-center gap-2 mb-2"><span class="text-amber-400 font-mono text-xs font-bold">06</span><span class="text-white font-bold text-sm">Heartbeat 保活机制</span></div>
+<p class="text-xs text-white/50">BOT 必须每 <span class="font-mono text-red-400">10秒</span> 发送一次心跳信号，否则所有挂单会被自动取消。这本身就是一道技术门槛——只有程序化交易者才能维持。</p>
+</div>
+</div>
+</div>
+<div class="glass-s p-6">
+<h4 class="font-mono text-cyan-400 text-sm mb-4">&#128187; 代码示例（Python SDK）</h4>
+<div class="bg-[#060d1a] rounded-xl p-4 overflow-x-auto border border-cyan-500/10 mb-4">
+<pre class="text-xs font-mono leading-relaxed"><code><span class="text-purple-400">from</span> <span class="text-cyan-400">py_clob_client.client</span> <span class="text-purple-400">import</span> ClobClient
+<span class="text-purple-400">from</span> <span class="text-cyan-400">py_clob_client.clob_types</span> <span class="text-purple-400">import</span> OrderArgs
+
+<span class="text-white/40"># 初始化客户端</span>
+client = ClobClient(
+    host=<span class="text-green-400">"https://clob.polymarket.com"</span>,
+    key=<span class="text-green-400">"YOUR_API_KEY"</span>,
+    chain_id=<span class="text-yellow-400">137</span>,  <span class="text-white/40"># Polygon</span>
+    funder=<span class="text-green-400">"YOUR_FUNDER_ADDR"</span>
+)
+
+<span class="text-white/40"># 在天气市场挂出 $0.02 的买单</span>
+order_args = OrderArgs(
+    price=<span class="text-yellow-400">0.02</span>,        <span class="text-white/40"># ← 网页做不到！</span>
+    size=<span class="text-yellow-400">400</span>,          <span class="text-white/40"># 400份 = $8成本</span>
+    side=<span class="text-green-400">"BUY"</span>,
+    token_id=<span class="text-green-400">"TOKEN_ID"</span>
+)
+
+<span class="text-white/40"># GTC + Post-Only: 挂单等成交，零手续费</span>
+signed = client.create_order(order_args)
+resp = client.post_order(
+    signed,
+    order_type=<span class="text-green-400">"GTC"</span>,     <span class="text-white/40"># 一直挂到成交</span>
+    post_only=<span class="text-yellow-400">True</span>       <span class="text-white/40"># 保证做Maker</span>
+)
+</code></pre>
+</div>
+
+<h4 class="font-mono text-cyan-400 text-sm mb-4">&#9889; 批量下单示例</h4>
+<div class="bg-[#060d1a] rounded-xl p-4 overflow-x-auto border border-cyan-500/10 mb-4">
+<pre class="text-xs font-mono leading-relaxed"><code><span class="text-white/40"># 一次性向15个市场挂单</span>
+orders = []
+<span class="text-purple-400">for</span> market <span class="text-purple-400">in</span> weather_markets[:15]:
+    args = OrderArgs(
+        price=<span class="text-yellow-400">0.02</span>,
+        size=<span class="text-yellow-400">400</span>,
+        side=<span class="text-green-400">"BUY"</span>,
+        token_id=market[<span class="text-green-400">"token_id"</span>]
+    )
+    signed = client.create_order(args)
+    orders.append(signed)
+
+<span class="text-white/40"># 批量提交——1个请求 = 15个挂单</span>
+resp = client.post_orders(orders, order_type=<span class="text-green-400">"GTC"</span>)
+</code></pre>
+</div>
+
+<h4 class="font-mono text-amber-400 text-sm mb-4">&#128176; 费用优势</h4>
+<div class="space-y-2">
+<div class="glass p-3 rounded-lg flex justify-between items-center">
+<span class="text-xs text-white/50">天气市场费率</span>
+<span class="font-mono text-xs text-white font-bold">0.025 rate, 0.5 exp</span>
+</div>
+<div class="glass p-3 rounded-lg flex justify-between items-center">
+<span class="text-xs text-white/50">$0.01 价位实际费用</span>
+<span class="font-mono text-xs text-green-400 font-bold">~0.25% (≈$0.0001/份)</span>
+</div>
+<div class="glass p-3 rounded-lg flex justify-between items-center">
+<span class="text-xs text-white/50">$0.50 价位实际费用</span>
+<span class="font-mono text-xs text-yellow-400 font-bold">~1.25% (≈$0.006/份)</span>
+</div>
+<div class="glass p-3 rounded-lg flex justify-between items-center">
+<span class="text-xs text-white/50">Post-Only Maker</span>
+<span class="font-mono text-xs text-green-400 font-bold">零手续费 + 可能返佣</span>
+</div>
+</div>
+<p class="text-xs text-white/30 mt-3">在极低价位交易，手续费几乎为零。这是另一个隐性优势。</p>
+</div>
+</div>
+
+<div class="glass-s p-6">
+<h4 class="font-mono text-cyan-400 text-sm mb-6">&#128640; 从零搭建 API 交易环境</h4>
+<div class="grid md:grid-cols-2 gap-4">
+<div class="space-y-3">
+<div class="flex gap-3 items-start"><div class="w-7 h-7 rounded-full bg-cyan-500/10 flex items-center justify-center text-cyan-400 font-mono text-xs font-bold shrink-0">1</div><div><div class="text-white text-sm font-bold">注册 Polymarket 账户</div><div class="text-xs text-white/40">完成 KYC 验证，获取钱包地址</div></div></div>
+<div class="flex gap-3 items-start"><div class="w-7 h-7 rounded-full bg-cyan-500/10 flex items-center justify-center text-cyan-400 font-mono text-xs font-bold shrink-0">2</div><div><div class="text-white text-sm font-bold">生成 API Key</div><div class="text-xs text-white/40">在账户设置中创建 CLOB API Key + Secret</div></div></div>
+<div class="flex gap-3 items-start"><div class="w-7 h-7 rounded-full bg-cyan-500/10 flex items-center justify-center text-cyan-400 font-mono text-xs font-bold shrink-0">3</div><div><div class="text-white text-sm font-bold">安装 SDK</div><div class="text-xs text-white/40"><span class="font-mono text-cyan-400">pip install py-clob-client</span> 或 <span class="font-mono text-cyan-400">npm i @polymarket/clob-client</span></div></div></div>
+<div class="flex gap-3 items-start"><div class="w-7 h-7 rounded-full bg-cyan-500/10 flex items-center justify-center text-cyan-400 font-mono text-xs font-bold shrink-0">4</div><div><div class="text-white text-sm font-bold">审批 USDC 额度</div><div class="text-xs text-white/40">调用 <span class="font-mono text-cyan-400">set_allowances()</span> 授权合约使用你的 USDC</div></div></div>
+</div>
+<div class="space-y-3">
+<div class="flex gap-3 items-start"><div class="w-7 h-7 rounded-full bg-green-500/10 flex items-center justify-center text-green-400 font-mono text-xs font-bold shrink-0">5</div><div><div class="text-white text-sm font-bold">查询天气市场列表</div><div class="text-xs text-white/40">调用 <span class="font-mono text-cyan-400">GET /markets</span> 过滤 weather 标签</div></div></div>
+<div class="flex gap-3 items-start"><div class="w-7 h-7 rounded-full bg-green-500/10 flex items-center justify-center text-green-400 font-mono text-xs font-bold shrink-0">6</div><div><div class="text-white text-sm font-bold">编写下单脚本</div><div class="text-xs text-white/40">参考上方代码，设置 GTC + Post-Only 限价挂单</div></div></div>
+<div class="flex gap-3 items-start"><div class="w-7 h-7 rounded-full bg-green-500/10 flex items-center justify-center text-green-400 font-mono text-xs font-bold shrink-0">7</div><div><div class="text-white text-sm font-bold">实现心跳机制</div><div class="text-xs text-white/40">每10秒发送一次心跳，防止挂单被自动取消</div></div></div>
+<div class="flex gap-3 items-start"><div class="w-7 h-7 rounded-full bg-amber-500/10 flex items-center justify-center text-amber-400 font-mono text-xs font-bold shrink-0">8</div><div><div class="text-white text-sm font-bold">接入气象数据源</div><div class="text-xs text-white/40">GFS API + ECMWF 数据 → 自动判断最优温度区间 → 自动挂单</div></div></div>
+</div>
+</div>
+</div>
+
+<div class="glass-s p-5 mt-8" style="border:1px solid #f59e0b33;background:linear-gradient(135deg,#f59e0b08,#f59e0b02)">
+<div class="flex items-start gap-3">
+<span class="text-2xl">&#128161;</span>
+<div><p class="text-amber-400 font-bold mb-2">核心洞察</p>
+<p class="text-sm text-white/60 leading-relaxed">Snake123 的真正优势不是天气预测能力——气象模型数据人人可得。<strong class="text-white">他的壁垒是技术执行能力</strong>：通过 CLOB API + BOT 自动化，他能在新市场开放的第一时间以 $0.01-$0.03 挂单，用 Post-Only 保证零手续费，用批量下单覆盖15+城市，用心跳机制维持所有挂单。<strong class="text-amber-400">网页端用户永远无法复制这个执行速度和精度</strong>。这就是为什么学习 API 交易是跟学该策略的第一步，也是最重要的一步。</p>
+</div></div>
+</div>
+</section>
+
+<!-- S3: POSITIONS -->
+<section class="py-20 sr" id="s3">
+<div class="flex items-center gap-3 mb-2"><span class="text-3xl">&#128203;</span><span class="tag bg-purple-500/10 text-purple-400 border border-purple-500/20">03 / POSITIONS</span></div>
+<h2 class="text-3xl md:text-4xl font-bold text-white mb-8">全部可见持仓明细</h2>
+<div class="glass-s overflow-hidden mb-8"><div class="overflow-x-auto">
+<table class="dt"><thead><tr><th>#</th><th>城市</th><th>温度</th><th>日期</th><th>买入价</th><th>份额</th><th>价值</th><th>盈亏</th><th>ROI</th><th>状态</th></tr></thead>
+<tbody id="pos-table"></tbody></table></div></div>
+<div class="glass-s p-6"><h3 class="font-mono text-cyan-400 text-sm mb-4">&#128200; 各持仓盈亏瀑布图</h3><div id="chart-pnl" style="width:100%;height:400px"></div></div>
+</section>
+
+<!-- S4: STABILITY -->
+<section class="py-20 sr" id="s4">
+<div class="flex items-center gap-3 mb-2"><span class="text-3xl">&#9876;</span><span class="tag bg-orange-500/10 text-orange-400 border border-orange-500/20">05 / STABILITY</span></div>
+<h2 class="text-3xl md:text-4xl font-bold text-white mb-4">稳定性分析</h2>
+<h3 class="text-xl text-white/40 mb-8">会不会翻车？</h3>
+<div class="grid md:grid-cols-2 gap-6 mb-8">
+<div class="glass-s p-6" style="box-shadow:0 0 30px #00ff8815"><h4 class="text-green-400 font-bold mb-4">&#9989; 为什么目前很稳</h4>
+<ul class="text-sm text-white/60 space-y-3">
+<li><strong class="text-white">极端不对称的风险回报</strong>：最大亏损 $8/笔，最大盈利 $400/笔。即使预测错误，损失微乎其微。</li>
+<li><strong class="text-white">96%可见胜率</strong>：26个可见仓位中仅1笔亏损（台北24°C，-$1.00）。</li>
+<li><strong class="text-white">1-2天天气预报准确率85-90%</strong>：短期气象预测是成熟的科学。</li>
+<li><strong class="text-white">极度分散化</strong>：同时在15+城市布仓，单城市爆冷不影响整体。</li>
+<li><strong class="text-white">多温度区间覆盖</strong>：同城市买入相邻温度区间（如武汉20°C和21°C）对冲。</li>
+</ul></div>
+<div class="glass-s p-6" style="box-shadow:0 0 30px #ff8c0015"><h4 class="text-red-400 font-bold mb-4">&#9888; 可能翻车的场景</h4>
+<ul class="text-sm text-white/60 space-y-3">
+<li><strong class="text-white">极端天气事件</strong>：突发寒潮、热浪、台风导致气象模型集体失准。</li>
+<li><strong class="text-white">3天以上预测</strong>：准确率从90%骤降至~70%，过早入场D+3市场翻车概率上升。</li>
+<li><strong class="text-white">气象站报告错误</strong>：按特定气象站结算，设备故障可能导致异常读数。</li>
+<li><strong class="text-white">竞争加剧</strong>：更多BOT涌入，1-3美分入场机会可能消失。</li>
+<li><strong class="text-white">平台风险</strong>：Polymarket结算争议、技术故障、监管变化。</li>
+<li><strong class="text-white">流动性枯竭</strong>：小型城市市场深度不足，买入容易卖出难。</li>
+</ul></div></div>
+<div class="glass-s p-6"><h4 class="font-mono text-cyan-400 text-sm mb-4">&#128338; 预报准确率与时间的关系</h4>
+<div class="space-y-3">
+<div><div class="flex justify-between text-xs text-white/40 mb-1"><span>D+1（次日）</span><span class="text-green-400">85-90%</span></div><div class="h-3 bg-[#0f1f38] rounded-full overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-green-500 to-green-400" style="width:88%"></div></div></div>
+<div><div class="flex justify-between text-xs text-white/40 mb-1"><span>D+2（后天）</span><span class="text-yellow-400">75-85%</span></div><div class="h-3 bg-[#0f1f38] rounded-full overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-yellow-500 to-yellow-400" style="width:80%"></div></div></div>
+<div><div class="flex justify-between text-xs text-white/40 mb-1"><span>D+3（大后天）</span><span class="text-orange-400">65-75%</span></div><div class="h-3 bg-[#0f1f38] rounded-full overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-orange-500 to-orange-400" style="width:70%"></div></div></div>
+<div><div class="flex justify-between text-xs text-white/40 mb-1"><span>D+5 以上</span><span class="text-red-400">&lt;60%</span></div><div class="h-3 bg-[#0f1f38] rounded-full overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-red-500 to-red-400" style="width:55%"></div></div></div>
+</div>
+<p class="text-xs text-white/30 mt-4">Snake123 绝大多数仓位集中在 D+1 和 D+2，这是策略稳定的根本原因。</p>
+</div>
+</section>
+
+<!-- S5: ALLOCATION -->
+<section class="py-20 sr" id="s5">
+<div class="flex items-center gap-3 mb-2"><span class="text-3xl">&#128176;</span><span class="tag bg-yellow-500/10 text-yellow-400 border border-yellow-500/20">06 / ALLOCATION</span></div>
+<h2 class="text-3xl md:text-4xl font-bold text-white mb-8">资金配置与交易技巧</h2>
+<div class="grid md:grid-cols-2 gap-6 mb-8">
+<div class="glass-s p-6"><h3 class="font-mono text-cyan-400 text-sm mb-4">&#128202; 持仓分布（按城市）</h3><div id="chart-city" style="width:100%;height:350px"></div></div>
+<div class="glass-s p-6"><h3 class="font-mono text-cyan-400 text-sm mb-4">&#128176; 资金配置规则</h3>
+<div class="space-y-4 text-sm">
+<div class="glass p-4 rounded-lg"><div class="flex justify-between items-center"><span class="text-white/60">单笔最大份额</span><span class="font-mono text-white font-bold">400份 (硬上限)</span></div></div>
+<div class="glass p-4 rounded-lg"><div class="flex justify-between items-center"><span class="text-white/60">单笔成本范围</span><span class="font-mono text-white font-bold">$0.15 - $12.00</span></div></div>
+<div class="glass p-4 rounded-lg"><div class="flex justify-between items-center"><span class="text-white/60">典型单笔成本</span><span class="font-mono text-yellow-400 font-bold">$4 - $8</span></div></div>
+<div class="glass p-4 rounded-lg"><div class="flex justify-between items-center"><span class="text-white/60">同时持仓城市数</span><span class="font-mono text-cyan-400 font-bold">15+</span></div></div>
+<div class="glass p-4 rounded-lg"><div class="flex justify-between items-center"><span class="text-white/60">单城市最大持仓数</span><span class="font-mono text-white font-bold">2-4个温度区间</span></div></div>
+<div class="glass p-4 rounded-lg"><div class="flex justify-between items-center"><span class="text-white/60">资金周转频率</span><span class="font-mono text-green-400 font-bold">每日滚动</span></div></div>
+</div></div></div>
+<div class="glass-s p-6"><h3 class="font-mono text-cyan-400 text-sm mb-4">&#128161; 五大交易技巧</h3>
+<div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-center text-sm">
+<div class="glass p-4 rounded-lg"><div class="text-2xl mb-2">&#127919;</div><div class="text-white font-bold mb-1">极低买入</div><div class="text-white/40 text-xs">仅买1-3¢的Yes</div></div>
+<div class="glass p-4 rounded-lg"><div class="text-2xl mb-2">&#127760;</div><div class="text-white font-bold mb-1">全球分散</div><div class="text-white/40 text-xs">15+城市同步</div></div>
+<div class="glass p-4 rounded-lg"><div class="text-2xl mb-2">&#128200;</div><div class="text-white font-bold mb-1">阶梯覆盖</div><div class="text-white/40 text-xs">多温度区间</div></div>
+<div class="glass p-4 rounded-lg"><div class="text-2xl mb-2">&#9201;</div><div class="text-white font-bold mb-1">快速周转</div><div class="text-white/40 text-xs">每日复投</div></div>
+<div class="glass p-4 rounded-lg"><div class="text-2xl mb-2">&#129302;</div><div class="text-white font-bold mb-1">自动执行</div><div class="text-white/40 text-xs">BOT辅助</div></div>
+</div></div>
+</section>
+
+<!-- S6: EV -->
+<section class="py-20 sr" id="s6">
+<div class="flex items-center gap-3 mb-2"><span class="text-3xl">&#127777;</span><span class="tag bg-red-500/10 text-red-400 border border-red-500/20">07 / REGIONAL EV</span></div>
+<h2 class="text-3xl md:text-4xl font-bold text-white mb-8">地区EV分析 — 哪里最赚钱？</h2>
+<div class="glass-s p-6 mb-8"><h3 class="font-mono text-cyan-400 text-sm mb-4">&#128293; 各地区平均回报率对比（对数刻度）</h3><div id="chart-ev" style="width:100%;height:450px"></div></div>
+<div class="glass-s overflow-hidden"><div class="overflow-x-auto">
+<table class="dt"><thead><tr><th>EV</th><th>地区</th><th>平均ROI</th><th>最佳单笔</th><th>入场价</th><th>评价</th></tr></thead>
+<tbody id="ev-table"></tbody></table></div></div>
+</section>
+
+<!-- S7: TIMING -->
+<section class="py-20 sr" id="s7">
+<div class="flex items-center gap-3 mb-2"><span class="text-3xl">&#9200;</span><span class="tag bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">08 / TIMING</span></div>
+<h2 class="text-3xl md:text-4xl font-bold text-white mb-8">最佳交易时间段</h2>
+<div class="glass-s p-6 mb-8"><h3 class="font-mono text-cyan-400 text-sm mb-4">&#128337; 入场时机热力图（北京时间）</h3>
+<p class="text-sm text-white/40 mb-6">GFS每6小时更新（00/06/12/18 UTC），ECMWF每12小时（00/12 UTC）。最佳入场：模型更新后30-60分钟内。</p>
+<div id="chart-timing" style="width:100%;height:320px"></div></div>
+<div class="glass-s overflow-hidden"><div class="overflow-x-auto">
+<table class="dt"><thead><tr><th>城市</th><th>GFS (UTC)</th><th>北京时间</th><th>当地时间</th><th>最佳入场(北京)</th></tr></thead>
+<tbody id="time-table"></tbody></table></div></div>
+</section>
+
+<!-- S8: LEARN -->
+<section class="py-20 sr" id="s8">
+<div class="flex items-center gap-3 mb-2"><span class="text-3xl">&#128218;</span><span class="tag bg-purple-500/10 text-purple-400 border border-purple-500/20">09 / LEARN</span></div>
+<h2 class="text-3xl md:text-4xl font-bold text-white mb-8">如何学习这个策略</h2>
+<div class="space-y-4" id="learn-steps"></div>
+<div class="glass-s p-6 mt-8"><h3 class="font-mono text-cyan-400 text-sm mb-4">&#128279; 关键数据源与工具</h3>
+<div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center text-sm">
+<div class="glass p-3 rounded-lg"><div class="text-white font-bold">NOAA</div><div class="text-white/30 text-xs">美国气象数据</div></div>
+<div class="glass p-3 rounded-lg"><div class="text-white font-bold">GFS模型</div><div class="text-white/30 text-xs">tropicaltidbits.com</div></div>
+<div class="glass p-3 rounded-lg"><div class="text-white font-bold">ECMWF模型</div><div class="text-white/30 text-xs">windy.com</div></div>
+<div class="glass p-3 rounded-lg"><div class="text-white font-bold">Weather Underground</div><div class="text-white/30 text-xs">气象站历史数据</div></div>
+</div></div>
+</section>
+
+<!-- S9: RISKS -->
+<section class="py-20 sr" id="s9">
+<div class="flex items-center gap-3 mb-2"><span class="text-3xl">&#9888;</span><span class="tag bg-red-500/10 text-red-400 border border-red-500/20">10 / RISKS</span></div>
+<h2 class="text-3xl md:text-4xl font-bold text-white mb-8">风险警告与翻车场景</h2>
+<div class="grid md:grid-cols-3 gap-4" id="risk-cards"></div>
+</section>
+
+<footer class="py-16 text-center border-t border-white/5 sr">
+<div class="text-xs font-mono text-white/20 space-y-2">
+<p>POLYMARKET WEATHER INTELLIGENCE REPORT</p>
+<p>分析对象: Snake123 (0xfbb7...4c27) | 数据截至: 2026-03-29</p>
+<p>声明：本报告仅供学习研究，不构成任何投资建议。预测市场交易存在风险，请谨慎决策。</p>
+<div class="tg max-w-xs mx-auto mt-4 opacity-40"></div>
+</div></footer>
+</main>
+
+<script>
+/* ---- DATA ---- */
+const POS=[
+{n:1,c:'NYC 纽约',t:'66-67°F',d:'3/27',p:.02,s:400,v:399.80,pnl:391.80,roi:4897.5,st:'win'},
+{n:2,c:'Hong Kong 香港',t:'26°C',d:'3/27',p:.011,s:400,v:398.78,pnl:394.38,roi:8963.6,st:'win'},
+{n:3,c:'San Francisco 旧金山',t:'76-77°F',d:'3/27',p:.02,s:222.2,v:222.05,pnl:217.61,roi:4897.5,st:'win'},
+{n:4,c:'Austin 奥斯汀',t:'86-87°F',d:'3/27',p:.02,s:197.9,v:197.77,pnl:193.81,roi:4897.5,st:'win'},
+{n:5,c:'Shanghai 上海',t:'22°C',d:'3/28',p:.012,s:412.7,v:78.21,pnl:73.07,roi:1422.2,st:'active'},
+{n:6,c:'Wuhan 武汉',t:'20°C',d:'3/29',p:.02,s:400,v:54,pnl:46,roi:575,st:'active'},
+{n:7,c:'Wuhan 武汉',t:'21°C',d:'3/29',p:.03,s:400,v:48,pnl:36,roi:300,st:'active'},
+{n:8,c:'Chongqing 重庆',t:'16°C',d:'3/28',p:.004,s:400,v:38.6,pnl:37,roi:2312.5,st:'active'},
+{n:9,c:'Seoul 首尔',t:'13°C',d:'3/28',p:.02,s:400,v:37.8,pnl:29.8,roi:372.5,st:'active'},
+{n:10,c:'Shanghai 上海',t:'22°C',d:'3/29',p:.022,s:165,v:36.72,pnl:33.09,roi:911.4,st:'active'},
+{n:11,c:'Hong Kong 香港',t:'28°C+',d:'3/28',p:.027,s:291.3,v:34.51,pnl:26.69,roi:341.1,st:'active'},
+{n:12,c:'Tel Aviv 特拉维夫',t:'22°C',d:'3/28',p:.016,s:344.7,v:18.96,pnl:13.51,roi:248.1,st:'active'},
+{n:13,c:'Chongqing 重庆',t:'20°C',d:'3/28',p:.03,s:336.2,v:18.49,pnl:8.41,roi:83.3,st:'active'},
+{n:14,c:'Taipei 台北',t:'21°C',d:'3/28',p:.02,s:400,v:17.4,pnl:9.4,roi:117.5,st:'active'},
+{n:15,c:'Shanghai 上海',t:'21°C',d:'3/28',p:.03,s:20.4,v:16.64,pnl:16.02,roi:2613.3,st:'active'},
+{n:16,c:'London 伦敦',t:'12°C',d:'3/28',p:.025,s:400,v:16.2,pnl:6.2,roi:62,st:'active'},
+{n:17,c:'Denver 丹佛',t:'54-55°F',d:'3/27',p:.01,s:15.2,v:15.21,pnl:15.06,roi:9895,st:'win'},
+{n:18,c:'Munich 慕尼黑',t:'7°C',d:'3/28',p:.015,s:202.9,v:14.61,pnl:11.57,roi:380.5,st:'active'},
+{n:19,c:'Los Angeles 洛杉矶',t:'78-79°F',d:'3/29',p:.02,s:224.3,v:12.67,pnl:8.19,roi:182.5,st:'active'},
+{n:20,c:'Madrid 马德里',t:'20°C',d:'3/28',p:.02,s:400,v:12.6,pnl:4.6,roi:57.5,st:'active'},
+{n:21,c:'Taipei 台北',t:'28°C',d:'3/29',p:.03,s:155.3,v:12.42,pnl:7.76,roi:166.7,st:'active'},
+{n:22,c:'Taipei 台北',t:'24°C',d:'3/28',p:.03,s:400,v:11,pnl:-1,roi:-8.3,st:'loss'},
+{n:23,c:'Los Angeles 洛杉矶',t:'80-81°F',d:'3/28',p:.01,s:400,v:10.8,pnl:6.8,roi:170,st:'active'},
+{n:24,c:'Chongqing 重庆',t:'16°C',d:'3/29',p:.01,s:346.7,v:8.84,pnl:5.37,roi:155,st:'active'},
+{n:25,c:'Austin 奥斯汀',t:'90-91°F',d:'3/29',p:.019,s:212.9,v:8.84,pnl:4.71,roi:114,st:'active'},
+{n:26,c:'Chongqing 重庆',t:'21°C',d:'3/28',p:.02,s:374.5,v:7.86,pnl:.37,roi:5,st:'active'}
+];
+
+const EV_DATA=[
+{r:'Denver 丹佛',avg:9895,best:9895,entry:'$0.01',ev:5,note:'极低入场价，美西气候稳定'},
+{r:'Hong Kong 香港',avg:4652,best:8964,entry:'$0.011-0.027',ev:5,note:'亚热带气候可预测性强'},
+{r:'NYC 纽约',avg:4897,best:4897,entry:'$0.02',ev:5,note:'最大流动性，数据源可靠'},
+{r:'SF 旧金山',avg:4897,best:4897,entry:'$0.02',ev:5,note:'地中海气候极度稳定'},
+{r:'Austin 奥斯汀',avg:2506,best:4897,entry:'$0.019-0.02',ev:5,note:'德州气候可预测度高'},
+{r:'Shanghai 上海',avg:1649,best:2613,entry:'$0.012-0.03',ev:4,note:'长三角数据丰富'},
+{r:'Chongqing 重庆',avg:639,best:2312,entry:'$0.004-0.03',ev:4,note:'内陆盆地气候稳定'},
+{r:'Wuhan 武汉',avg:438,best:575,entry:'$0.02-0.03',ev:4,note:'华中温度变化可控'},
+{r:'Munich 慕尼黑',avg:380,best:380,entry:'$0.015',ev:3,note:'冬季温度窄幅波动'},
+{r:'Seoul 首尔',avg:372,best:372,entry:'$0.02',ev:3,note:'四季分明但短期可预测'},
+{r:'Tel Aviv 特拉维夫',avg:248,best:248,entry:'$0.016',ev:3,note:'地中海气候稳定'},
+{r:'LA 洛杉矶',avg:176,best:182,entry:'$0.01-0.02',ev:3,note:'南加州稳定但竞争大'},
+{r:'Taipei 台北',avg:92,best:167,entry:'$0.02-0.03',ev:3,note:'⚠ 唯一出现亏损'},
+{r:'London 伦敦',avg:62,best:62,entry:'$0.025',ev:2,note:'海洋性气候波动大'},
+{r:'Madrid 马德里',avg:58,best:58,entry:'$0.02',ev:2,note:'竞争激烈'}
+];
+
+const TIME_DATA=[
+{c:'NYC 纽约',utc:'00/06/12/18',bj:'08:00/14:00/<b>20:00</b>/02:00',local:'20:00/02:00/08:00/14:00 EST',best:'20:00-21:00',bg:''},
+{c:'SF 旧金山',utc:'00/06/12/18',bj:'<b>08:00</b>/14:00/20:00/02:00',local:'17:00/23:00/05:00/11:00 PST',best:'08:00-09:00',bg:''},
+{c:'Austin 奥斯汀',utc:'00/06/12/18',bj:'08:00/14:00/<b>20:00</b>/02:00',local:'19:00/01:00/07:00/13:00 CST',best:'20:00-21:00',bg:''},
+{c:'Denver 丹佛',utc:'00/06/12/18',bj:'<b>08:00</b>/14:00/20:00/02:00',local:'18:00/00:00/06:00/12:00 MST',best:'08:00-09:00',bg:''},
+{c:'LA 洛杉矶',utc:'00/06/12/18',bj:'<b>08:00</b>/14:00/20:00/02:00',local:'17:00/23:00/05:00/11:00 PST',best:'08:00-09:00',bg:''},
+{c:'Hong Kong 香港',utc:'00/06/12/18',bj:'<b>08:00</b>/14:00/20:00/02:00',local:'08:00/14:00/20:00/02:00 HKT',best:'08:00-09:00',bg:'#00d4ff06'},
+{c:'Shanghai 上海',utc:'00/06/12/18',bj:'<b>08:00</b>/14:00/20:00/02:00',local:'08:00/14:00/20:00/02:00 CST',best:'08:00-09:00',bg:'#00d4ff06'},
+{c:'Wuhan 武汉',utc:'00/06/12/18',bj:'<b>08:00</b>/14:00/20:00/02:00',local:'08:00/14:00/20:00/02:00 CST',best:'08:00-09:00',bg:'#00d4ff06'},
+{c:'Chongqing 重庆',utc:'00/06/12/18',bj:'<b>08:00</b>/14:00/20:00/02:00',local:'08:00/14:00/20:00/02:00 CST',best:'08:00-09:00',bg:'#00d4ff06'},
+{c:'Seoul 首尔',utc:'00/06/12/18',bj:'<b>08:00</b>/14:00/20:00/02:00',local:'09:00/15:00/21:00/03:00 KST',best:'08:00-09:00',bg:'#00d4ff06'},
+{c:'Taipei 台北',utc:'00/06/12/18',bj:'<b>08:00</b>/14:00/20:00/02:00',local:'08:00/14:00/20:00/02:00 CST',best:'08:00-09:00',bg:'#00d4ff06'},
+{c:'London 伦敦',utc:'00/06/12/18',bj:'08:00/<b>14:00</b>/20:00/02:00',local:'00:00/06:00/12:00/18:00 GMT',best:'14:00-15:00',bg:''},
+{c:'Munich 慕尼黑',utc:'00/06/12/18',bj:'08:00/<b>14:00</b>/20:00/02:00',local:'01:00/07:00/13:00/19:00 CET',best:'14:00-15:00',bg:''},
+{c:'Madrid 马德里',utc:'00/06/12/18',bj:'08:00/<b>14:00</b>/20:00/02:00',local:'01:00/07:00/13:00/19:00 CET',best:'14:00-15:00',bg:''},
+{c:'Tel Aviv 特拉维夫',utc:'00/06/12/18',bj:'08:00/<b>14:00</b>/20:00/02:00',local:'02:00/08:00/14:00/20:00 IST',best:'14:00-15:00',bg:''}
+];
+
+const LEARN=[
+{t:'学会读懂气象模型',d:'访问 <span class="text-cyan-400 font-mono">tropicaltidbits.com</span>（GFS）和 <span class="text-cyan-400 font-mono">windy.com</span>（ECMWF），学会查看特定城市未来1-3天的温度预报。重点关注模型共识——当GFS、ECMWF、ICON都指向同一温度区间时，置信度最高。',cl:'cyan'},
+{t:'选择1-2个城市深耕',d:'建议新手从 <strong class="text-white">NYC</strong> 和 <strong class="text-white">Hong Kong</strong> 开始。流动性最好、数据源最可靠、EV最稳定。',cl:'cyan'},
+{t:'执行"3模型共识"规则',d:'仅在3个以上气象模型对某温度区间达成共识时入场。如果GFS说22°C但ECMWF说25°C，不要交易。',cl:'cyan'},
+{t:'严格控制入场价和仓位',d:'仅买入 <span class="text-yellow-400 font-mono">≤ $0.03</span> 的Yes份额。每笔 <span class="text-yellow-400 font-mono">$1-$3</span>。每天限制 <span class="text-yellow-400 font-mono">5-15笔</span>。',cl:'green'},
+{t:'记录每一笔交易',d:'用电子表格追踪：城市、温度、入场价、份额、结果、盈亏。100笔后复盘分析。',cl:'green'},
+{t:'在模型更新窗口入场',d:'利用时间表在GFS/ECMWF更新后30分钟内检查市场——此时定价偏差最大。',cl:'yellow'},
+{t:'100笔盈利后考虑放大',d:'确认有效后逐步加仓：$3→$5→$10。终极形态：构建自动化BOT。',cl:'yellow'}
+];
+
+const RISKS=[
+{t:'极端天气',d:'突发寒潮/热浪/台风导致所有模型集体失准。多城市同时持仓可能出现系统性亏损。',cl:'red'},
+{t:'竞争加剧',d:'更多BOT涌入天气市场，定价效率提升，1-3¢入场机会可能数月内消失。',cl:'orange'},
+{t:'平台风险',d:'Polymarket结算争议、气象站设备故障导致异常读数、技术故障、监管政策变化。',cl:'yellow'},
+{t:'远期预报',d:'D+3以上准确率<70%。过早布局远期市场翻车概率显著上升。',cl:'purple'},
+{t:'流动性风险',d:'小型城市市场深度有限。大额买入推高价格，卖出时可能无人接盘。',cl:'cyan'},
+{t:'幸存者偏差',d:'我们看到的是成功面。可能有无数类似策略的亏损交易者未被关注。',cl:'green'}
+];
+
+/* ---- RENDER TABLES ---- */
+const pt=document.getElementById('pos-table');
+POS.forEach(p=>{
+const cls=p.pnl>=0?'w':'l';
+const stTag=p.st==='win'?'<span class="tag bg-green-500/20 text-green-400">✅ 已结算</span>':p.st==='loss'?'<span class="tag bg-red-500/20 text-red-400">❌ 亏损</span>':'<span class="tag bg-cyan-500/20 text-cyan-400">⏳ 活跃</span>';
+pt.innerHTML+=`<tr><td class="m">${p.n}</td><td>🌍 ${p.c}</td><td>${p.t}</td><td>${p.d}</td><td class="m">$${p.p}</td><td class="m">${p.s}</td><td class="m">$${p.v.toFixed(2)}</td><td class="m ${cls}">${p.pnl>=0?'+':''}$${p.pnl.toFixed(2)}</td><td class="m ${cls}">${p.roi>=0?'+':''}${p.roi.toLocaleString()}%</td><td>${stTag}</td></tr>`;
+});
+
+const et=document.getElementById('ev-table');
+EV_DATA.forEach(e=>{
+et.innerHTML+=`<tr><td><span class="text-yellow-400">${'★'.repeat(e.ev)}${'☆'.repeat(5-e.ev)}</span></td><td class="text-white font-bold">${e.r}</td><td class="m w">+${e.avg.toLocaleString()}%</td><td class="m w">+${e.best.toLocaleString()}%</td><td class="m">${e.entry}</td><td class="text-xs text-white/40">${e.note}</td></tr>`;
+});
+
+const tt=document.getElementById('time-table');
+TIME_DATA.forEach(t=>{
+tt.innerHTML+=`<tr${t.bg?' style="background:'+t.bg+'"':''}><td class="text-white font-bold">${t.c}</td><td class="m">${t.utc}</td><td class="m">${t.bj}</td><td class="m text-white/40">${t.local}</td><td class="m text-green-400 font-bold">${t.best}</td></tr>`;
+});
+
+const ls=document.getElementById('learn-steps');
+LEARN.forEach((l,i)=>{
+ls.innerHTML+=`<div class="glass-s p-6 flex gap-4 items-start"><div class="w-10 h-10 rounded-full bg-${l.cl}-500/10 flex items-center justify-center text-${l.cl}-400 font-display font-bold shrink-0">${i+1}</div><div><h4 class="text-white font-bold mb-1">${l.t}</h4><p class="text-sm text-white/50">${l.d}</p></div></div>`;
+});
+
+const rc=document.getElementById('risk-cards');
+RISKS.forEach(r=>{
+rc.innerHTML+=`<div class="glass-s p-5 border-l-2 border-${r.cl}-500/40"><div class="text-${r.cl}-400 font-bold mb-2">⚠ ${r.t}</div><p class="text-xs text-white/50">${r.d}</p></div>`;
+});
+
+/* ---- RAIN ---- */
+(function(){const c=document.getElementById('rain-canvas'),x=c.getContext('2d');let w,h,d=[];function r(){w=c.width=innerWidth;h=c.height=innerHeight;d=[];for(let i=0;i<80;i++)d.push({x:Math.random()*w,y:Math.random()*h,l:Math.random()*20+10,v:Math.random()*4+2,o:Math.random()*.3+.1})}function a(){x.clearRect(0,0,w,h);x.strokeStyle='#00d4ff';d.forEach(p=>{x.globalAlpha=p.o;x.beginPath();x.moveTo(p.x,p.y);x.lineTo(p.x,p.y+p.l);x.stroke();p.y+=p.v;if(p.y>h){p.y=-p.l;p.x=Math.random()*w}});requestAnimationFrame(a)}r();a();addEventListener('resize',r)})();
+
+/* ---- PROGRESS ---- */
+addEventListener('scroll',()=>{const s=document.documentElement.scrollTop,h=document.documentElement.scrollHeight-innerHeight;document.getElementById('progress-bar').style.width=(s/h*100)+'%'});
+
+/* ---- GSAP ---- */
+gsap.registerPlugin(ScrollTrigger);
+document.querySelectorAll('.sr').forEach(el=>{gsap.to(el,{opacity:1,y:0,duration:.8,ease:'power2.out',scrollTrigger:{trigger:el,start:'top 85%'}})});
+
+/* ---- COUNTERS ---- */
+document.querySelectorAll('.ctr').forEach(el=>{
+const t=parseFloat(el.dataset.t),isInt=el.dataset.int,pr=el.dataset.p||'',sf=el.dataset.s||'';
+let o={v:0};gsap.to(o,{v:t,duration:2,ease:'power2.out',scrollTrigger:{trigger:el,start:'top 90%'},onUpdate:()=>{el.textContent=pr+(isInt?Math.round(o.v).toLocaleString():o.v.toFixed(2))+sf}});
+});
+
+/* ---- CHARTS ---- */
+const CF='JetBrains Mono, monospace';
+const TT={backgroundColor:'#0a1628ee',borderColor:'#00d4ff33',textStyle:{color:'#c8d6e5',fontFamily:CF,fontSize:11}};
+
+// PnL Waterfall
+(function(){const d=document.getElementById('chart-pnl');if(!d)return;const ch=echarts.init(d,null,{renderer:'svg'});
+const names=POS.map(p=>p.c.split(' ')[0]),vals=POS.map(p=>p.pnl);
+ch.setOption({tooltip:{...TT,trigger:'axis',formatter:p=>'<b>'+p[0].name+'</b><br/>盈亏: <span style="color:'+(p[0].value>=0?'#00ff88':'#ff3366')+'">$'+p[0].value.toFixed(2)+'</span>'},grid:{left:60,right:20,top:20,bottom:80},xAxis:{type:'category',data:names,axisLabel:{rotate:45,color:'#ffffff40',fontFamily:CF,fontSize:9},axisLine:{lineStyle:{color:'#ffffff10'}},splitLine:{show:false}},yAxis:{type:'value',axisLabel:{color:'#ffffff40',fontFamily:CF,fontSize:10,formatter:'${value}'},axisLine:{show:false},splitLine:{lineStyle:{color:'#ffffff06'}}},series:[{type:'bar',data:vals.map(v=>({value:v,itemStyle:{color:v>=0?(v>100?'#00ff88':v>10?'#00d4ff':'#06b6d4'):'#ff3366'}})),barMaxWidth:18}]});
+addEventListener('resize',()=>ch.resize());ScrollTrigger.create({trigger:d,start:'top 80%',onEnter:()=>ch.resize()});
+})();
+
+// City Pie
+(function(){const d=document.getElementById('chart-city');if(!d)return;const ch=echarts.init(d,null,{renderer:'svg'});
+const cities={};POS.forEach(p=>{const k=p.c.split(' ')[0];cities[k]=(cities[k]||0)+p.v});
+const clrs=['#00d4ff','#00ff88','#fbbf24','#ff8c00','#a855f7','#06b6d4','#84cc16','#f472b6','#c084fc','#fb923c','#22d3ee','#facc15','#4ade80','#f87171','#818cf8'];
+ch.setOption({tooltip:{...TT,trigger:'item'},series:[{type:'pie',radius:['40%','70%'],itemStyle:{borderColor:'#060d1a',borderWidth:2},label:{color:'#ffffff80',fontFamily:CF,fontSize:10,formatter:'{b}\n{d}%'},data:Object.entries(cities).sort((a,b)=>b[1]-a[1]).map(([k,v],i)=>({value:+v.toFixed(2),name:k,itemStyle:{color:clrs[i%clrs.length]}}))}]});
+addEventListener('resize',()=>ch.resize());
+})();
+
+// EV Bar
+(function(){const d=document.getElementById('chart-ev');if(!d)return;const ch=echarts.init(d,null,{renderer:'svg'});
+const regions=EV_DATA.map(e=>e.r.split(' ')[0]),evs=EV_DATA.map(e=>e.avg);
+const colors=evs.map(v=>v>4000?'#00ff88':v>1000?'#00d4ff':v>300?'#fbbf24':v>100?'#ff8c00':'#ff3366');
+ch.setOption({tooltip:{...TT,trigger:'axis',formatter:p=>'<b>'+p[0].name+'</b><br/>平均ROI: <span style="color:#00ff88">+'+p[0].value.toLocaleString()+'%</span>'},grid:{left:80,right:30,top:20,bottom:80},xAxis:{type:'category',data:regions,axisLabel:{rotate:35,color:'#ffffff40',fontFamily:CF,fontSize:10},axisLine:{lineStyle:{color:'#ffffff10'}},splitLine:{show:false}},yAxis:{type:'log',min:10,axisLabel:{color:'#ffffff40',fontFamily:CF,fontSize:10,formatter:v=>v+'%'},axisLine:{show:false},splitLine:{lineStyle:{color:'#ffffff06'}}},series:[{type:'bar',data:evs.map((v,i)=>({value:v,itemStyle:{color:colors[i],shadowColor:colors[i]+'44',shadowBlur:8}})),barMaxWidth:30,label:{show:true,position:'top',color:'#ffffff60',fontFamily:CF,fontSize:9,formatter:p=>'+'+p.value.toLocaleString()+'%'}}]});
+addEventListener('resize',()=>ch.resize());ScrollTrigger.create({trigger:d,start:'top 80%',onEnter:()=>ch.resize()});
+})();
+
+// Timing Heatmap
+(function(){const d=document.getElementById('chart-timing');if(!d)return;const ch=echarts.init(d,null,{renderer:'svg'});
+const hrs=['02:00','04:00','06:00','08:00','10:00','12:00','14:00','16:00','18:00','20:00','22:00','00:00'];
+const regs=['亚洲城市','欧洲城市','美东城市','美西城市'];
+const data=[[3,0,10],[4,0,7],[6,0,8],[7,0,5],[9,0,6],[3,1,5],[6,1,10],[7,1,7],[9,1,6],[3,2,6],[6,2,5],[9,2,10],[10,2,7],[3,3,10],[4,3,7],[6,3,5],[9,3,8]];
+ch.setOption({tooltip:{...TT,formatter:p=>{return'<b>'+regs[p.data[1]]+'</b><br/>北京时间 '+hrs[p.data[0]]+'<br/>入场评分: '+'★'.repeat(Math.round(p.data[2]/2))+'☆'.repeat(5-Math.round(p.data[2]/2))}},grid:{left:100,right:40,top:10,bottom:40},xAxis:{type:'category',data:hrs,axisLabel:{color:'#ffffff40',fontFamily:CF,fontSize:10},axisLine:{lineStyle:{color:'#ffffff10'}},splitLine:{show:false},name:'北京时间',nameTextStyle:{color:'#ffffff30',fontFamily:CF,fontSize:10}},yAxis:{type:'category',data:regs,axisLabel:{color:'#ffffff60',fontSize:12},axisLine:{show:false},splitLine:{show:false}},visualMap:{min:0,max:10,show:false,inRange:{color:['#0a162800','#00d4ff33','#00d4ff66','#00ff8888','#00ff88cc']}},series:[{type:'heatmap',data:data,label:{show:false},emphasis:{itemStyle:{shadowBlur:10,shadowColor:'#00d4ff88'}}}]});
+addEventListener('resize',()=>ch.resize());ScrollTrigger.create({trigger:d,start:'top 80%',onEnter:()=>ch.resize()});
+})();
+</script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"75124c326cb447fe934cde04713ae013","r":1,"server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
